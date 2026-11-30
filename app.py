@@ -1,3 +1,4 @@
+import csv
 import io
 import re
 
@@ -14,19 +15,29 @@ st.write("Suba uma planilha do Excel ou um CSV para explorar os dados automatica
 file = st.file_uploader("Escolha sa planilha", type=["csv", "xlsx"])
 
 if file is not None:
-    if file.name.lower().endswith(".csv"):
-        raw = file.getvalue()
-        try:
-            texto = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            texto = raw.decode("latin-1")
+    try:
+        if file.name.lower().endswith(".csv"):
+            raw = file.getvalue()
+            try:
+                texto = raw.decode("utf-8-sig").strip()
+            except UnicodeDecodeError:
+                texto = raw.decode("cp1252", errors="replace").strip()
 
-        primeira_linha = texto.splitlines()[0] if texto.strip() else ""
-        sep = ";" if primeira_linha.count(";") > primeira_linha.count(",") else ","
-        decimal = "," if sep == ";" and re.search(r"(?:^|;)-?\d+,\d+(?:;|\r?$)", texto, re.M) else "."
-        df = pd.read_csv(io.StringIO(texto), sep=sep, decimal=decimal)
-    else:
-        df = pd.read_excel(file)
+            if not texto:
+                raise ValueError("O arquivo CSV está vazio.")
+
+            amostra = "\n".join(texto.splitlines()[:20])
+            try:
+                sep = csv.Sniffer().sniff(amostra, delimiters=",;\t|").delimiter
+            except csv.Error:
+                sep = ","
+            decimal = "," if sep != "," and re.search(rf'(?:^|{re.escape(sep)})\s*"?-?\d+,\d+"?\s*(?:{re.escape(sep)}|\r?$)', texto, re.M) else "."
+            df = pd.read_csv(io.StringIO(texto), sep=sep, decimal=decimal)
+        else:
+            df = pd.read_excel(file)
+    except Exception as e:
+        st.error(f"Não foi possível ler a planilha: {e}")
+        st.stop()
 
     col1, col2 = st.columns(2)
     col1.metric("Total de linhas", df.shape[0])
