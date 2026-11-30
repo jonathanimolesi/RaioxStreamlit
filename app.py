@@ -1,3 +1,6 @@
+import io
+import re
+
 import pandas as pd
 import streamlit as st
 
@@ -11,8 +14,17 @@ st.write("Suba uma planilha do Excel ou um CSV para explorar os dados automatica
 file = st.file_uploader("Escolha sa planilha", type=["csv", "xlsx"])
 
 if file is not None:
-    if file.name.endswith(".csv"):
-        df = pd.read_csv(file)
+    if file.name.lower().endswith(".csv"):
+        raw = file.getvalue()
+        try:
+            texto = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            texto = raw.decode("latin-1")
+
+        primeira_linha = texto.splitlines()[0] if texto.strip() else ""
+        sep = ";" if primeira_linha.count(";") > primeira_linha.count(",") else ","
+        decimal = "," if sep == ";" and re.search(r"(?:^|;)-?\d+,\d+(?:;|\r?$)", texto, re.M) else "."
+        df = pd.read_csv(io.StringIO(texto), sep=sep, decimal=decimal)
     else:
         df = pd.read_excel(file)
 
